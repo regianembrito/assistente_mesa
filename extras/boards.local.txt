@@ -1,0 +1,8 @@
+# Opção extra criada para o projeto "assistente_mesa" (Assistente de Mesa).
+# Igual ao "ESP SR 16M", mas aceita programa de até 6 MB. O mapa real da
+# memória vem do partitions.csv que está na pasta do projeto.
+# (Se atualizar o pacote "esp32" na IDE, este arquivo some: é só recriar.)
+esp32s3.menu.PartitionScheme.assistente_voz=Assistente de Mesa (6MB APP + voz)
+esp32s3.menu.PartitionScheme.assistente_voz.upload.maximum_size=6291456
+esp32s3.menu.PartitionScheme.assistente_voz.upload.extra_flags=0xC10000 {build.path}/srmodels.bin
+esp32s3.menu.PartitionScheme.assistente_voz.build.partitions=esp_sr_16
