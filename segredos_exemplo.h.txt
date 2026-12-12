@@ -1,0 +1,15 @@
+// EXEMPLO: copie este arquivo como "segredos.h" e preencha com os seus dados.
+// ===== Dados da sua rede Wi-Fi =====
+// Troque o texto entre aspas pelo nome e pela senha do seu Wi-Fi.
+// Atenção: o ESP32 só conecta em rede 2,4 GHz (não funciona em 5 GHz).
+// Não compartilhe este arquivo com ninguém (ele tem a sua senha).
+
+#define WIFI_NOME  "NOME_DA_SUA_REDE"
+#define WIFI_SENHA "SENHA_DA_SUA_REDE"
+
+// ===== Agenda do Google =====
+// AGENDA_URL: cole aqui o endereço do "App da Web" do Google Apps Script
+//             (termina em /exec). Enquanto estiver vazio, a agenda fica desligada.
+// AGENDA_CHAVE: senha combinada com o script (já está igual à do agenda_google.gs)
+#define AGENDA_URL   "https://script.google.com/macros/s/SEU_SCRIPT/exec"
+#define AGENDA_CHAVE "INVENTE_UMA_CHAVE"

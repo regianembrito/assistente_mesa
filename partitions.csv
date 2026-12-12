@@ -1,0 +1,11 @@
+# Mapa da memória (16 MB) do Assistente de Mesa - usado no lugar do esquema da IDE.
+# Sem "atualização pelo ar" (OTA): o programa ganha 6 MB (voz + Wi-Fi não cabiam em 3 MB).
+# nvs (tarefas guardadas) fica no MESMO lugar de antes; "model" fica onde a IDE grava
+# os modelos de voz (srmodels.bin) quando o Partition Scheme é "ESP SR 16M".
+# Name,   Type, SubType,  Offset,   Size,     Flags
+nvs,      data, nvs,      0x9000,   0x5000,
+otadata,  data, ota,      0xe000,   0x2000,
+app0,     app,  ota_0,    0x10000,  0x600000,
+spiffs,   data, spiffs,   0x610000, 0x600000,
+model,    data, spiffs,   0xC10000, 0x3E0000,
+coredump, data, coredump, 0xFF0000, 0x10000,
