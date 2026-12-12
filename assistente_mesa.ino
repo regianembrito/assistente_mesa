@@ -464,7 +464,7 @@ void desenharBotaoTexto(const Botao &b, int simbolo, const char *rotulo, bool de
 
 // Ícones da barra de cima e das abas
 void desenharIconeWifi(int cx, int cy, bool ok) {
-  uint16_t c = ok ? TEMA_TEXTO : TEMA_TEXTO2;
+  uint16_t c = TEMA_TEXTO2;                        // cinza como os outros ícones da barra
   gfx->drawArc(cx, cy + 6, 11, 9, 225, 315, c);
   gfx->drawArc(cx, cy + 6, 7, 5, 225, 315, c);
   gfx->fillCircle(cx, cy + 5, 2, c);
@@ -986,7 +986,7 @@ void desenharTelaInicio(bool wifiOk, bool temHora, struct tm &agora) {
   escrever(buf, 10, 17, FONTE_PEQUENA, TEMA_TEXTO2);
   desenharIconeLua(BT_NOTURNO.x + 15, 12, modoNoturno, TEMA_PAINEL);
   desenharIconeWifi(272, 11, wifiOk);
-  desenharIconeDesligar(BT_DESLIGAR.x + 17, 13, TEMA_CORAL);
+  desenharIconeDesligar(BT_DESLIGAR.x + 17, 13, TEMA_TEXTO2);   // cinza: cor só no "Desligando..."
 
   // ----- Relógio grande e data (lado esquerdo) -----
   const int CX = 83;
