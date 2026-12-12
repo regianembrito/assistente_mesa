@@ -62,7 +62,7 @@
 // Relógio e cronômetro: "Retrô digital" (7 segmentos, vem na U8g2)
 // Textos: Jost, fonte gratuita inspirada na Futura (aba fontes_jost.h)
 #include "fontes_jost.h"
-#define FONTE_RELOGIO    u8g2_font_7Segments_26x42_mn
+#define FONTE_RELOGIO    &JostRelogio
 #define FONTE_CRONOMETRO u8g2_font_7Segments_26x42_mn
 #define FONTE_TEMP       &JostTemp
 #define FONTE_FASE       &JostFase
@@ -127,7 +127,7 @@ const char *FUSO = "<-03>3";
 const char *URL_CLIMA =
   "http://api.open-meteo.com/v1/forecast"
   "?latitude=-18.92&longitude=-48.28"
-  "&current=temperature_2m,weather_code,relative_humidity_2m,pressure_msl,"
+  "&current=temperature_2m,apparent_temperature,weather_code,relative_humidity_2m,pressure_msl,"
   "wind_speed_10m,wind_direction_10m"
   "&daily=weather_code,temperature_2m_max,temperature_2m_min,"
   "precipitation_probability_max,sunrise,sunset"
@@ -163,8 +163,10 @@ const uint16_t PRETO     = 0x0000;
 const uint16_t BRANCO    = 0xFFFF;
 const uint16_t AZUL_ESC  = 0x0010;
 const uint16_t AZUL_CEU  = 0x5D1F;
+const uint16_t AZUL_LUA  = 0x19CB;
 const uint16_t VERDE     = 0x07E0;
 const uint16_t VERDE_ESC = 0x0400;
+const uint16_t VERDE_TUR = 0x2CF1;
 const uint16_t VERMELHO  = 0xF800;
 const uint16_t VERM_ESC  = 0x9000;
 const uint16_t LARANJA   = 0xFD20;
@@ -176,6 +178,8 @@ const uint16_t CINZA_ESC = 0x39E7;
 
 const char *DIAS[] = {"Domingo", "Segunda", "Terça", "Quarta",
                       "Quinta", "Sexta", "Sábado"};
+const char *MESES_CURTOS[] = {"Jan", "Fev", "Mar", "Abr", "Mai", "Jun",
+                              "Jul", "Ago", "Set", "Out", "Nov", "Dez"};
 const uint16_t ROXO      = 0xA81F;
 const uint16_t CORAL     = 0xFB2C;   // vermelho suave (tomate do Pomodoro)
 
@@ -193,10 +197,20 @@ const uint16_t AZ_SAFIRA   = 0x0332;   // 006494
 const uint16_t AZ_CELADON  = 0x23D4;   // 247BA0: contorno dos blocos
 const uint16_t AZ_CAROLINA = 0x1CDC;   // 1B98E0: títulos dos blocos
 const uint16_t AZ_CLARO    = 0xEF9E;   // E8F1F2: textos
-const uint16_t CARTAO  = PRETO;         // blocos com fundo preto...
-const uint16_t CONTORNO = AZ_CAROLINA;  // ...e só a borda (grossa) na cor da paleta
-const uint16_t TITULO  = AZ_CAROLINA;
-const uint16_t LINHA_FRACA = 0x2A4C;   // risquinhos dentro dos blocos
+// ---------- Tema das telas (conceito "Assistente ESP32": azul-ardósia escuro) ----------
+const uint16_t TEMA_FUNDO   = 0x08A4;  // #0E1420 fundo da tela
+const uint16_t TEMA_PAINEL  = 0x10E5;  // #161E2C barras de cima e de baixo
+const uint16_t TEMA_CARTAO  = 0x1926;  // #1C2536 fundo dos blocos
+const uint16_t TEMA_BORDA   = 0x29C9;  // #2E3A4F contorno dos blocos
+const uint16_t TEMA_TEXTO   = 0xF7BF;  // #F1F5F9 texto principal
+const uint16_t TEMA_TEXTO2  = 0x9517;  // #94A3B8 texto secundário (cinza-azulado)
+const uint16_t TEMA_AZUL    = 0x3C1E;  // #3B82F6 destaque (botão principal)
+const uint16_t TEMA_VERDE   = 0x262B;  // #22C55E
+const uint16_t TEMA_VERDE_F = 0x11E5;  // #143D2B fundo do selo "livre"
+const uint16_t TEMA_CORAL   = 0xF349;  // #F26B4F foco do Pomodoro, desligar
+const uint16_t TEMA_AMARELO = 0xFE62;  // #FACC15 sol
+const uint16_t CARTAO   = TEMA_CARTAO;
+const uint16_t CONTORNO = TEMA_BORDA;
 
 const int W = 320, H = 240;   // tela deitada (paisagem)
 
@@ -208,28 +222,30 @@ enum Estado { PARADO, RODANDO, PAUSADO };
 
 // ---------- Botões: posição (x, y) e tamanho (largura, altura) ----------
 struct Botao { int x, y, w, h; };
-// Tela INICIO: 3 botões lado a lado embaixo
-const Botao BT_TAREFAS    = {  4, 200, 100, 38 };
-const Botao BT_POMODORO   = {110, 200, 100, 38 };
-const Botao BT_NOTURNO    = {216, 200, 100, 38 };
-const Botao CARTAO_AGENDA = {  0, 130, 320, 68 };  // área do cartão da agenda
-const Botao BT_DESLIGAR   = {284,   2,  32, 26 };  // ícone ⏻ na barra do topo (segurar 2 s)
-const Botao AREA_CLIMA    = {176,  30, 144, 98 };  // coluna do clima (tocar abre a tela do tempo)
-const Botao BT_CLIMA_VOLTAR = {254, 180, 62, 56 }; // tela do tempo: voltar
+// Tela INICIO (Dashboard)
+const Botao BT_NOTURNO    = {232,   0,  30, 24 };  // lua na barra de cima (modo noturno)
+const Botao BT_DESLIGAR   = {286,   0,  34, 24 };  // ⏻ na barra de cima (segurar 2 s)
+const Botao AREA_CLIMA    = {166,  30, 148, 78 };  // bloco do clima  -> tela Clima
+const Botao CARTAO_AGENDA = {166, 112, 148, 80 };  // bloco da agenda -> tela Agenda
+#define ABA_Y 196                                  // barra de abas embaixo
+const Botao ABA_AGENDA    = {  0, ABA_Y, 80, 44 };
+const Botao ABA_TAREFAS   = { 80, ABA_Y, 80, 44 };
+const Botao ABA_CLIMA     = {160, ABA_Y, 80, 44 };
+const Botao ABA_POMODORO  = {240, ABA_Y, 80, 44 };
 
-// Tela POMODORO: [pular] [  iniciar/pausar  ] [voltar] embaixo
-const Botao BT_PULAR       = {  4, 182,  84, 54 };
-const Botao BT_PRINCIPAL   = { 94, 182, 132, 54 };
-const Botao BT_POMO_VOLTAR = {232, 182,  84, 54 };
+// Barra de botões embaixo das outras telas
+#define BARRA_Y 200
+const Botao BT_HOME       = {246, 206,  68, 28 };  // todas: voltar ao início
+const Botao BT_ADICIONAR  = {  6, 206, 104, 28 };  // Tarefas
+const Botao BT_LIMPAR     = {116, 206,  80, 28 };  // Tarefas: limpar feitas
+const Botao BT_ATUALIZAR  = {  6, 206, 110, 28 };  // Agenda
+const Botao BT_PLAY       = {  6, 206,  62, 28 };  // Pomodoro
+const Botao BT_PAUSA      = { 72, 206,  70, 28 };
+const Botao BT_REINICIAR  = {146, 206,  94, 28 };
 
-// Telas TAREFAS e AGENDA: lista à esquerda, 2 botões em pé na coluna da direita
-const Botao BT_LIMPAR     = {258,  34,  58, 98 };  // "Limpar feitas" / "Atualizar"
-const Botao BT_VOLTAR     = {258, 138,  58, 98 };
-#define LARGURA_LISTA 252                          // a lista ocupa de x=0 até aqui
-
-// Linhas da lista de tarefas
-#define LISTA_TOPO    32
-#define LISTA_LINHA   26
+// Lista de tarefas: começa abaixo do cabeçalho e termina antes da barra de baixo
+#define LISTA_TOPO 42
+#define LISTA_FIM  198
 
 // O dedo (x, y) está dentro do botão?
 bool dentro(const Botao &b, int x, int y) {
@@ -245,6 +261,7 @@ const char *motivoDesenho = "inicio";   // diagnóstico: por que a tela foi rede
 uint32_t momentoDoToque = 0;    // cronômetro de lentidão (0 = nenhum toque pendente)
 
 bool modoNoturno = false;
+bool popupEndereco = false;     // Tarefas > "Adicionar": mostra o endereço para o celular
 int  horarioEraNoite = -1;      // -1 = ainda não sabemos (sem hora da internet)
 bool estavaTocando = false;
 int  diaDosCiclos = -1;
@@ -280,6 +297,8 @@ struct Clima {
   int   ventoDe;          // de onde vem o vento, em graus (0 = norte, 90 = leste)
   char  nascer[6], por[6];   // nascer e pôr do sol, "05:41"
   DiaPrevisao dias[4];    // amanhã e os 3 dias seguintes
+  float sensacao;         // sensação térmica
+  time_t atualizadoEm;    // quando buscamos
 } clima;
 // "volatile" = pode mudar a qualquer momento por outra tarefa (a do clima)
 volatile bool climaNovo = false;
@@ -351,7 +370,7 @@ void centroEm(const char *txt, int cx, int yBase, const Fonte &fonte, uint16_t c
   escrever(txt, cx - w / 2 - x1, yBase, fonte, cor);
 }
 
-// Bloco: cartão azul-escuro com contorno azul (o estilo de todas as telas)
+// Bloco: cartão com cantos redondos e contorno fino (o estilo de todas as telas)
 // Contorno de 2 pixels (duas linhas, uma dentro da outra)
 void contornoGrosso(int x, int y, int w, int h, uint16_t cor) {
   gfx->drawRoundRect(x, y, w, h, 8, cor);
@@ -359,24 +378,10 @@ void contornoGrosso(int x, int y, int w, int h, uint16_t cor) {
 }
 
 void desenharBloco(int x, int y, int w, int h) {
-  gfx->fillRoundRect(x, y, w, h, 8, CARTAO);
-  contornoGrosso(x, y, w, h, CONTORNO);
+  gfx->fillRoundRect(x, y, w, h, 6, TEMA_CARTAO);
+  gfx->drawRoundRect(x, y, w, h, 6, TEMA_BORDA);
 }
 
-// Botão com ÍCONE, no mesmo estilo dos blocos. "cor" é a cor do ícone.
-// Fundo CARTAO = botão normal (contorno azul); outro fundo = botão "aceso"
-// (aí o contorno fica na cor do ícone, para chamar atenção).
-void desenharBotaoIcone(const Botao &b, const uint8_t *fonteIcone, char icone,
-                        uint16_t fundo, uint16_t cor) {
-  gfx->fillRoundRect(b.x, b.y, b.w, b.h, 8, fundo);
-  contornoGrosso(b.x, b.y, b.w, b.h, fundo == CARTAO ? CONTORNO : cor);
-  char txt[2] = { icone, 0 };
-  int16_t x1, y1;
-  uint16_t tw, th;
-  gfx->setFont(fonteIcone);
-  gfx->getTextBounds(txt, 0, 0, &x1, &y1, &tw, &th);
-  escrever(txt, b.x + (b.w - tw) / 2 - x1, b.y + (b.h - th) / 2 - y1, fonteIcone, cor);
-}
 
 // Desenha um ícone solto com o canto de cima à esquerda em (x, yTopo)
 void desenharIcone(const uint8_t *fonteIcone, char icone, int x, int yTopo, uint16_t cor) {
@@ -390,10 +395,113 @@ void desenharIcone(const uint8_t *fonteIcone, char icone, int x, int yTopo, uint
 
 // Barra do topo (um bloco fininho): título à esquerda e um texto à direita
 void desenharBarraTopo(const char *titulo, const char *direita, uint16_t corDireita) {
-  desenharBloco(4, 2, W - 8, 26);
-  escrever(titulo, 12, 21, FONTE_TEXTO, AZ_CLARO);
-  int w = larguraDe(direita, FONTE_TEXTO);
-  escrever(direita, W - 12 - w, 21, FONTE_TEXTO, corDireita);
+  gfx->fillRect(0, 0, W, 28, TEMA_PAINEL);
+  gfx->drawFastHLine(0, 28, W, TEMA_BORDA);
+  escrever(titulo, 10, 20, FONTE_TEXTO, TEMA_TEXTO);
+  int w = larguraDe(direita, FONTE_PEQUENA);
+  escrever(direita, W - 10 - w, 19, FONTE_PEQUENA, corDireita);
+}
+
+// Barra de baixo (onde ficam os botões das telas internas)
+void desenharBarraBaixo() {
+  gfx->fillRect(0, BARRA_Y, W, H - BARRA_Y, TEMA_PAINEL);
+  gfx->drawFastHLine(0, BARRA_Y, W, TEMA_BORDA);
+}
+
+// Símbolos pequenos (12 px) desenhados com linhas, para os botões com texto
+enum Simbolo { SIM_NADA, SIM_PLAY, SIM_PAUSA, SIM_REINICIAR, SIM_CASA, SIM_X, SIM_MAIS };
+
+void desenharSimbolo(int s, int cx, int cy, uint16_t c) {
+  switch (s) {
+    case SIM_PLAY:
+      gfx->fillTriangle(cx - 4, cy - 6, cx - 4, cy + 6, cx + 6, cy, c);
+      break;
+    case SIM_PAUSA:
+      gfx->fillRect(cx - 5, cy - 6, 3, 12, c);
+      gfx->fillRect(cx + 2, cy - 6, 3, 12, c);
+      break;
+    case SIM_MAIS:
+      gfx->fillRect(cx - 6, cy - 1, 13, 2, c);
+      gfx->fillRect(cx - 1, cy - 6, 2, 13, c);
+      break;
+    case SIM_X:
+      for (int d = 0; d < 2; d++) {
+        gfx->drawLine(cx - 5 + d, cy - 5, cx + 4 + d, cy + 5, c);
+        gfx->drawLine(cx + 4 + d, cy - 5, cx - 5 + d, cy + 5, c);
+      }
+      break;
+    case SIM_CASA:                                   // telhado + paredes + porta
+      gfx->drawLine(cx - 7, cy - 1, cx, cy - 7, c);
+      gfx->drawLine(cx, cy - 7, cx + 7, cy - 1, c);
+      gfx->drawLine(cx - 7, cy, cx, cy - 6, c);
+      gfx->drawLine(cx, cy - 6, cx + 7, cy, c);
+      gfx->drawRect(cx - 5, cy - 1, 11, 8, c);
+      gfx->fillRect(cx - 1, cy + 3, 3, 4, c);
+      break;
+    case SIM_REINICIAR:                              // círculo quase fechado com seta
+      gfx->drawArc(cx, cy, 6, 5, 300, 360, c);
+      gfx->drawArc(cx, cy, 6, 5, 0, 230, c);
+      gfx->fillTriangle(cx - 1, cy - 6, cx + 4, cy - 10, cx + 4, cy - 2, c);
+      break;
+  }
+}
+
+// Botão com símbolo + texto. "destaque" = botão principal (azul cheio)
+void desenharBotaoTexto(const Botao &b, int simbolo, const char *rotulo, bool destaque) {
+  gfx->fillRoundRect(b.x, b.y, b.w, b.h, 6, destaque ? TEMA_AZUL : TEMA_CARTAO);
+  gfx->drawRoundRect(b.x, b.y, b.w, b.h, 6, destaque ? TEMA_AZUL : TEMA_BORDA);
+  Fonte f(FONTE_TEXTO);
+  int espSimbolo = simbolo ? 18 : 0;
+  int total = espSimbolo + larguraDe(rotulo, f);
+  if (total > b.w - 10) {                          // não coube: letra menor
+    f = Fonte(FONTE_PEQUENA);
+    total = espSimbolo + larguraDe(rotulo, f);
+  }
+  int x0 = b.x + (b.w - total) / 2;
+  if (simbolo) desenharSimbolo(simbolo, x0 + 6, b.y + b.h / 2, TEMA_TEXTO);
+  escrever(rotulo, x0 + espSimbolo, b.y + b.h / 2 + 5, f, TEMA_TEXTO);
+}
+
+// Ícones da barra de cima e das abas
+void desenharIconeWifi(int cx, int cy, bool ok) {
+  uint16_t c = ok ? TEMA_TEXTO : TEMA_TEXTO2;
+  gfx->drawArc(cx, cy + 6, 11, 9, 225, 315, c);
+  gfx->drawArc(cx, cy + 6, 7, 5, 225, 315, c);
+  gfx->fillCircle(cx, cy + 5, 2, c);
+  if (!ok) {                                       // sem Wi-Fi: um "x" vermelho
+    gfx->drawLine(cx + 5, cy - 6, cx + 11, cy, TEMA_CORAL);
+    gfx->drawLine(cx + 11, cy - 6, cx + 5, cy, TEMA_CORAL);
+  }
+}
+
+void desenharIconeLua(int cx, int cy, bool ligado, uint16_t fundo) {
+  gfx->fillCircle(cx, cy, 7, ligado ? TEMA_AMARELO : TEMA_TEXTO2);
+  gfx->fillCircle(cx + 4, cy - 3, 6, fundo);      // "morde" a bolinha = lua crescente
+}
+
+void desenharIconeCalendario(int cx, int cy, uint16_t c) {
+  gfx->drawRoundRect(cx - 9, cy - 7, 18, 16, 2, c);
+  gfx->fillRect(cx - 9, cy - 7, 18, 4, c);
+  gfx->fillRect(cx - 5, cy - 10, 2, 5, c);
+  gfx->fillRect(cx + 3, cy - 10, 2, 5, c);
+  for (int i = 0; i < 3; i++)
+    for (int j = 0; j < 2; j++) gfx->fillRect(cx - 6 + i * 5, cy - 1 + j * 4, 2, 2, c);
+}
+
+void desenharIconeCheck(int cx, int cy, uint16_t c) {
+  gfx->drawRoundRect(cx - 8, cy - 8, 17, 17, 3, c);
+  for (int d = 0; d < 2; d++) {
+    gfx->drawLine(cx - 4, cy + d, cx - 1, cy + 3 + d, c);
+    gfx->drawLine(cx - 1, cy + 3 + d, cx + 5, cy - 4 + d, c);
+  }
+}
+
+void desenharSolzinho(int cx, int cy, uint16_t c) {
+  gfx->fillCircle(cx, cy, 4, c);
+  for (int i = 0; i < 8; i++) {
+    float a = i * PI / 4;
+    gfx->drawLine(cx + cosf(a) * 6, cy + sinf(a) * 6, cx + cosf(a) * 8, cy + sinf(a) * 8, c);
+  }
 }
 
 // Liga/desliga o modo noturno: muda o brilho (e o botão, no próximo desenho)
@@ -520,12 +628,6 @@ void desenharTomate(int cx, int cy, int r) {
   gfx->drawFastVLine(cx + 1, ty - 5, 5, FOLHA_ESC);
 }
 
-// Botão do Pomodoro com o tomate no meio
-void desenharBotaoTomate(const Botao &b, uint16_t fundo, uint16_t contorno, bool comTomate) {
-  gfx->fillRoundRect(b.x, b.y, b.w, b.h, 8, fundo);
-  contornoGrosso(b.x, b.y, b.w, b.h, contorno);
-  if (comTomate) desenharTomate(b.x + b.w / 2, b.y + b.h / 2 + 3, 11);
-}
 
 // =====================================================================
 //  TELA DO TEMPO (abre ao tocar no clima da tela inicial)
@@ -536,18 +638,6 @@ void desenharBotaoTomate(const Botao &b, uint16_t fundo, uint16_t contorno, bool
 const char *DIAS_CURTOS[] = {"Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"};
 
 
-// "Rosa dos ventos": círculo com N em cima e uma seta mostrando PARA ONDE o vento vai
-void desenharBussola(int cx, int cy, int r, int ventoDe) {
-  gfx->drawCircle(cx, cy, r, AZ_CELADON);
-  centroEm("N", cx, cy - r + 10, FONTE_PEQUENA, AZ_CAROLINA);
-  float a = (ventoDe + 180) * PI / 180.0f;            // o vento vai para o lado oposto
-  float dx = sinf(a), dy = -cosf(a);
-  int px = cx + dx * (r - 4), py = cy + dy * (r - 4);     // ponta da seta
-  int tx = cx - dx * (r - 6), ty = cy - dy * (r - 6);     // rabo da seta
-  int lx = -dy * 6, ly = dx * 6;                          // meia-largura da seta
-  gfx->fillTriangle(px, py, cx + lx, cy + ly, cx - lx, cy - ly, CORAL);
-  gfx->fillTriangle(tx, ty, cx + lx, cy + ly, cx - lx, cy - ly, AZ_SAFIRA);
-}
 
 const char *pontoCardeal(int graus) {
   const char *nomes[] = {"N", "NE", "L", "SE", "S", "SO", "O", "NO"};
@@ -588,78 +678,79 @@ void desenharLua(int cx, int cy, int r, float f) {
 }
 
 void desenharTelaClima(bool temHora, struct tm &agora) {
-  char buf[48];
-  gfx->fillScreen(PRETO);
+  char buf[48], txt[TAM_TEXTO + 4];
+  gfx->fillScreen(TEMA_FUNDO);
   Clima c = clima;
+  buf[0] = 0;
+  if (c.ok && c.atualizadoEm > 0) {
+    char hora[12];
+    formatarHora(c.atualizadoEm, hora);
+    snprintf(buf, sizeof(buf), "Atualizado: %s", hora);
+  }
+  desenharBarraTopo("Clima - Previsão", buf, TEMA_TEXTO2);
+  desenharBarraBaixo();
+  desenharBotaoTexto(BT_HOME, SIM_CASA, "Home", false);
   if (!c.ok) {
-    centro("Buscando o tempo...", 120, FONTE_TEXTO, CINZA);
-    desenharBotaoIcone(BT_CLIMA_VOLTAR, ICONES_EMBED, IC_CASA, CARTAO, AZ_CAROLINA);
+    centro("Buscando o tempo...", 120, FONTE_TEXTO, TEMA_TEXTO2);
     return;
   }
   bool noite = temHora && (agora.tm_hour >= 18 || agora.tm_hour < 6);
 
-  // ----- Bloco "Agora" -----
-  desenharBloco(4, 4, 154, 104);
-  escrever("Agora", 12, 20, FONTE_PEQUENA, TITULO);
+  // ----- Bloco principal: o tempo agora -----
+  desenharBloco(6, 34, 150, 80);
   uint16_t cor;
   const char *descricao = descreverTempo(c.codigo, cor);
-  desenharIcone(ICONES_TEMPO, iconeDoTempo(c.codigo, noite), 12, 27, cor);
-  sprintf(buf, "%.0f°", c.temperatura);
-  escrever(buf, 54, 57, FONTE_TEMP, AZ_CLARO);
-  char desc[TAM_TEXTO + 4];
-  cortarParaCaber(descricao, desc, 138, FONTE_TEXTO);
-  escrever(desc, 12, 82, FONTE_TEXTO, cor);
-  sprintf(buf, "Máx %.0f°  Mín %.0f°", c.maxima, c.minima);
-  escrever(buf, 12, 100, FONTE_PEQUENA, AZ_CLARO);
+  desenharIcone(ICONES_TEMPO, iconeDoTempo(c.codigo, noite), 14, 42, cor);
+  sprintf(buf, "%.0f°C", c.temperatura);
+  escrever(buf, 54, 68, FONTE_TEMP, TEMA_TEXTO);
+  cortarParaCaber(descricao, txt, 134, FONTE_TEXTO);
+  escrever(txt, 14, 92, FONTE_TEXTO, TEMA_TEXTO);
+  snprintf(buf, sizeof(buf), "Sensação %.0f° · %.0f°/%.0f°", c.sensacao, c.maxima, c.minima);
+  cortarParaCaber(buf, txt, 136, FONTE_PEQUENA);
+  escrever(txt, 14, 108, FONTE_PEQUENA, TEMA_TEXTO2);
 
-  // ----- Bloco "Detalhes" (umidade, pressão, chuva, vento) -----
-  desenharBloco(162, 4, 154, 104);
-  sprintf(buf, "Umidade  %d%%", c.umidade);
-  escrever(buf, 170, 22, FONTE_PEQUENA, AZ_CLARO);
-  sprintf(buf, "Pressão  %.0f hPa", c.pressao);
-  escrever(buf, 170, 40, FONTE_PEQUENA, AZ_CLARO);
-  sprintf(buf, "Chuva hoje  %d%%", c.chanceChuva);
-  escrever(buf, 170, 58, FONTE_PEQUENA, c.chanceChuva >= 50 ? AZ_CAROLINA : AZ_CLARO);
-  escrever("Vento", 170, 78, FONTE_PEQUENA, TITULO);
-  sprintf(buf, "%.0f km/h", c.vento);
-  escrever(buf, 170, 95, FONTE_TEXTO, AZ_CLARO);
-  desenharBussola(290, 81, 19, c.ventoDe);
-
-  // ----- Previsão: 4 blocos, um por dia -----
+  // ----- Bloco dos detalhes: umidade, pressão, chuva, vento -----
+  desenharBloco(162, 34, 152, 80);
+  const char *rotulos[4] = {"Umidade", "Pressão", "Chuva hoje", "Vento"};
+  char valores[4][20];
+  snprintf(valores[0], 20, "%d%%", c.umidade);
+  snprintf(valores[1], 20, "%.0f hPa", c.pressao);
+  snprintf(valores[2], 20, "%d%%", c.chanceChuva);
+  snprintf(valores[3], 20, "%.0f km/h %s", c.vento, pontoCardeal(c.ventoDe));
   for (int i = 0; i < 4; i++) {
-    const DiaPrevisao &d = c.dias[i];
-    int x = 4 + i * 79, cx = x + 37;
-    desenharBloco(x, 112, 75, 64);
-    centroEm(i == 0 ? "Amanhã" : DIAS_CURTOS[d.diaSemana], cx, 127, FONTE_PEQUENA, TITULO);
-    uint16_t corDia;
-    descreverTempo(d.codigo, corDia);
-    desenharIcone(ICONES_TEMPO_P, iconeDoTempo(d.codigo, false), cx - 8, 133, corDia);
-    sprintf(buf, "%.0f-%.0f°", d.minima, d.maxima);
-    centroEm(buf, cx, 168, FONTE_PEQUENA, AZ_CLARO);
+    int yb = 53 + i * 18;
+    escrever(rotulos[i], 170, yb, FONTE_PEQUENA, TEMA_TEXTO2);
+    uint16_t corValor = (i == 2 && c.chanceChuva >= 50) ? TEMA_AZUL : TEMA_TEXTO;
+    escrever(valores[i], 306 - larguraDe(valores[i], FONTE_PEQUENA), yb, FONTE_PEQUENA, corValor);
   }
 
-  // ----- Bloco do sol -----
-  desenharBloco(4, 180, 118, 56);
-  escrever("Sol", 12, 195, FONTE_PEQUENA, TITULO);
-  sprintf(buf, "Nasce  %s", c.nascer);
-  escrever(buf, 12, 213, FONTE_PEQUENA, AZ_CLARO);
-  sprintf(buf, "Põe     %s", c.por);
-  escrever(buf, 12, 230, FONTE_PEQUENA, AZ_CLARO);
+  // ----- Previsão: um bloco por dia -----
+  for (int i = 0; i < 4; i++) {
+    const DiaPrevisao &d = c.dias[i];
+    int x = 6 + i * 78, cx = x + 37;
+    desenharBloco(x, 120, 74, 74);
+    centroEm(i == 0 ? "Amanhã" : DIAS_CURTOS[d.diaSemana], cx, 138, FONTE_PEQUENA, TEMA_TEXTO);
+    uint16_t corDia;
+    descreverTempo(d.codigo, corDia);
+    desenharIcone(ICONES_TEMPO_P, iconeDoTempo(d.codigo, false), cx - 8, 146, corDia);
+    sprintf(buf, "%.0f°-%.0f°", d.minima, d.maxima);
+    centroEm(buf, cx, 176, FONTE_PEQUENA, TEMA_TEXTO2);
+    if (d.chanceChuva >= 30) {                       // vale a pena mostrar a chuva
+      sprintf(buf, "%d%%", d.chanceChuva);
+      centroEm(buf, cx, 190, FONTE_PEQUENA, TEMA_AZUL);
+    }
+  }
 
-  // ----- Bloco da lua -----
-  desenharBloco(126, 180, 124, 56);
+  // ----- Barra de baixo: sol e lua -----
+  desenharSolzinho(14, 220, TEMA_AMARELO);
+  snprintf(buf, sizeof(buf), "%s/%s", c.nascer, c.por);
+  escrever(buf, 26, 225, FONTE_PEQUENA, TEMA_TEXTO2);
   float f = faseDaLua();
-  desenharLua(149, 208, 17, f);
-  int luz = (1 - cosf(2 * PI * f)) * 50 + 0.5f;          // % iluminada
-  sprintf(buf, "Lua %d%%", luz);
-  escrever(buf, 172, 195, FONTE_PEQUENA, TITULO);
-  // Nome da fase em até 2 linhas ("Gibosa" / "crescente")
-  strlcpy(buf, nomeDaFaseLua(f), sizeof(buf));
-  char *espaco = strchr(buf, ' ');
-  if (espaco) { *espaco = 0; escrever(espaco + 1, 172, 230, FONTE_PEQUENA, AZ_CLARO); }
-  escrever(buf, 172, 213, FONTE_PEQUENA, AZ_CLARO);
-
-  desenharBotaoIcone(BT_CLIMA_VOLTAR, ICONES_EMBED, IC_CASA, CARTAO, AZ_CAROLINA);
+  desenharLua(114, 220, 7, f);
+  int luz = (1 - cosf(2 * PI * f)) * 50 + 0.5f;    // % iluminada
+  snprintf(buf, sizeof(buf), "%s %d%%", nomeDaFaseLua(f), luz);
+  cortarParaCaber(buf, txt, BT_HOME.x - 128, FONTE_PEQUENA);
+  escrever(txt, 126, 225, FONTE_PEQUENA, TEMA_TEXTO2);
 }
 
 // =====================================================================
@@ -762,9 +853,15 @@ const char *nomeDaFase(Fase f) {
 }
 
 uint16_t corDaFase(Fase f) {
-  if (f == FOCO)  return VERMELHO;
-  if (f == PAUSA) return VERDE;
-  return CIANO;
+  if (f == FOCO)  return TEMA_CORAL;
+  if (f == PAUSA) return TEMA_VERDE;
+  return TEMA_AZUL;
+}
+
+// "Reiniciar": volta o relógio da fase atual para o começo (parado)
+void reiniciarFase() {
+  estado = PARADO;
+  restanteGuardado = duracaoDaFase(fase);
 }
 
 // Segundos que faltam (arredondando para cima, para começar em 25:00)
@@ -823,6 +920,8 @@ bool buscarClima() {
   novo.minima      = doc["daily"]["temperature_2m_min"][0];
   novo.chanceChuva = doc["daily"]["precipitation_probability_max"][0];
   novo.umidade     = doc["current"]["relative_humidity_2m"];
+  novo.sensacao    = doc["current"]["apparent_temperature"];
+  novo.atualizadoEm = time(nullptr);
   novo.pressao     = doc["current"]["pressure_msl"];
   novo.vento       = doc["current"]["wind_speed_10m"];
   novo.ventoDe     = doc["current"]["wind_direction_10m"];
@@ -875,102 +974,100 @@ void tarefaClima(void *) {
 //  TELA INICIO (desenha tudo do zero na folha invisível)
 // =====================================================================
 void desenharTelaInicio(bool wifiOk, bool temHora, struct tm &agora) {
-  char buf[40];
-  gfx->fillScreen(PRETO);
+  char buf[48];
+  gfx->fillScreen(TEMA_FUNDO);
+  bool noite = temHora && (agora.tm_hour >= 18 || agora.tm_hour < 6);
 
-  bool wifi = wifiOk;
-  desenharBarraTopo("Uberlândia", "", BRANCO);
-  const char *txtWifi = wifi ? "WiFi" : "----";
-  escrever(txtWifi, BT_DESLIGAR.x - 6 - larguraDe(txtWifi, FONTE_TEXTO), 21, FONTE_TEXTO,
-           wifi ? VERDE : VERMELHO);
-  desenharIconeDesligar(BT_DESLIGAR.x + BT_DESLIGAR.w / 2 - 2, 15, CORAL);
+  // ----- Barra de cima: cidade e hora | lua (modo noturno), Wi-Fi, desligar -----
+  gfx->fillRect(0, 0, W, 24, TEMA_PAINEL);
+  gfx->drawFastHLine(0, 24, W, TEMA_BORDA);
+  if (temHora) snprintf(buf, sizeof(buf), "Uberlândia · %02d:%02d", agora.tm_hour, agora.tm_min);
+  else         strcpy(buf, "Uberlândia");
+  escrever(buf, 10, 17, FONTE_PEQUENA, TEMA_TEXTO2);
+  desenharIconeLua(BT_NOTURNO.x + 15, 12, modoNoturno, TEMA_PAINEL);
+  desenharIconeWifi(272, 11, wifiOk);
+  desenharIconeDesligar(BT_DESLIGAR.x + 17, 13, TEMA_CORAL);
 
-  // A parte de cima é dividida em 2 colunas:
-  //   esquerda (x 0..172): relógio e data  |  direita (x 180..320): clima
-  const int COL_RELOGIO = 89;      // meio da coluna do relógio
-  const int COL_CLIMA   = 186;     // onde começa a coluna do clima
-  desenharBloco(4, 32, 170, 96);    // bloco do relógio
-  desenharBloco(178, 32, 138, 96);  // bloco do clima
-
-  // ----- Relógio e data (coluna da esquerda) -----
+  // ----- Relógio grande e data (lado esquerdo) -----
+  const int CX = 83;
   if (!temHora) {
-    centroEm("--:--", COL_RELOGIO, 84, FONTE_RELOGIO, CINZA);
-    centroEm("buscando hora...", COL_RELOGIO, 112, FONTE_PEQUENA, CINZA);
+    centroEm("--:--", CX, 116, FONTE_RELOGIO, TEMA_TEXTO2);
+    centroEm("buscando hora...", CX, 144, FONTE_PEQUENA, TEMA_TEXTO2);
   } else {
     sprintf(buf, "%02d:%02d", agora.tm_hour, agora.tm_min);
-    centroEm(buf, COL_RELOGIO, 84, FONTE_RELOGIO, AZ_CLARO);
-    sprintf(buf, "%s, %02d/%02d", DIAS[agora.tm_wday], agora.tm_mday, agora.tm_mon + 1);
-    centroEm(buf, COL_RELOGIO, 112, FONTE_TEXTO, TITULO);
+    centroEm(buf, CX, 116, FONTE_RELOGIO, TEMA_TEXTO);
+    snprintf(buf, sizeof(buf), "%s, %d %s", DIAS[agora.tm_wday], agora.tm_mday,
+             MESES_CURTOS[agora.tm_mon]);
+    centroEm(buf, CX, 144, FONTE_TEXTO, TEMA_TEXTO2);
   }
 
-
-  // ----- Clima (coluna da direita) -----
+  // ----- Bloco do clima (tocar abre a tela Clima) -----
   Clima c = clima;   // copia, para não mudar no meio do desenho
+  const Botao &bc = AREA_CLIMA;
+  desenharBloco(bc.x, bc.y, bc.w, bc.h);
+  int x0 = bc.x + 8;
   if (!c.ok) {
-    escrever("buscando", COL_CLIMA, 72, FONTE_TEXTO, CINZA);
-    escrever("clima...", COL_CLIMA, 94, FONTE_TEXTO, CINZA);
+    escrever("buscando clima...", x0, bc.y + 44, FONTE_PEQUENA, TEMA_TEXTO2);
   } else {
     uint16_t cor;
     const char *descricao = descreverTempo(c.codigo, cor);
-
-    // Ícone do tempo (sol, nuvem, chuva...) na cor da descrição
-    bool noite = temHora && (agora.tm_hour >= 18 || agora.tm_hour < 6);
-    desenharIcone(ICONES_TEMPO, iconeDoTempo(c.codigo, noite), COL_CLIMA, 36, cor);
-
-    // Temperatura ao lado do ícone
-    sprintf(buf, "%.0f°", c.temperatura);
-    escrever(buf, COL_CLIMA + 42, 67, FONTE_TEMP, AZ_CLARO);
-
+    desenharIcone(ICONES_TEMPO, iconeDoTempo(c.codigo, noite), x0, bc.y + 6, cor);
+    sprintf(buf, "%.0f°C", c.temperatura);
+    escrever(buf, x0 + 40, bc.y + 32, FONTE_TEMP, TEMA_TEXTO);
     char desc[TAM_TEXTO + 4];
-    cortarParaCaber(descricao, desc, W - COL_CLIMA - 8, FONTE_TEXTO);
-    escrever(desc, COL_CLIMA, 90, FONTE_TEXTO, cor);
-
-    sprintf(buf, "Máx %.0f°  Mín %.0f°", c.maxima, c.minima);
-    escrever(buf, COL_CLIMA, 106, FONTE_PEQUENA, AZ_CLARO);
-
-    sprintf(buf, "Chuva: %d%%", c.chanceChuva);
-    escrever(buf, COL_CLIMA, 121, FONTE_PEQUENA, c.chanceChuva >= 50 ? AZ_CAROLINA : CINZA);
+    cortarParaCaber(descricao, desc, bc.w - 16, FONTE_PEQUENA);
+    escrever(desc, x0, bc.y + 55, FONTE_PEQUENA, TEMA_TEXTO);
+    sprintf(buf, "Máx %.0f° Mín %.0f° · %d%%", c.maxima, c.minima, c.chanceChuva);
+    cortarParaCaber(buf, desc, bc.w - 16, FONTE_PEQUENA);
+    escrever(desc, x0, bc.y + 71, FONTE_PEQUENA, c.chanceChuva >= 50 ? TEMA_AZUL : TEMA_TEXTO2);
   }
 
-
-  // ----- Cartão da agenda (tocar abre a tela Agenda) -----
+  // ----- Bloco da agenda (tocar abre a tela Agenda) -----
   desenharCartaoAgenda();
 
-  // ----- Botões -----
-  desenharBotaoIcone(BT_TAREFAS, ICONES_CHECK, IC_TAREFAS, CARTAO, AZ_CAROLINA);
+  // ----- Abas embaixo: Agenda | Tarefas | Clima | Pomodoro -----
+  gfx->fillRect(0, ABA_Y, W, H - ABA_Y, TEMA_PAINEL);
+  gfx->drawFastHLine(0, ABA_Y, W, TEMA_BORDA);
+  const int IY = ABA_Y + 17, LY = ABA_Y + 39;   // meio do ícone / linha do nome
+
+  desenharIconeCalendario(40, IY, TEMA_TEXTO2);
+  centroEm("Agenda", 40, LY, FONTE_PEQUENA, TEMA_TEXTO2);
+
+  desenharIconeCheck(120, IY, TEMA_TEXTO2);
+  centroEm("Tarefas", 120, LY, FONTE_PEQUENA, TEMA_TEXTO2);
   int pendentes = tarefasPendentes();
   if (pendentes > 0) {                 // bolinha com o número de tarefas pendentes
-    int bx = BT_TAREFAS.x + BT_TAREFAS.w - 8, by = BT_TAREFAS.y + 8;
-    gfx->fillCircle(bx, by, 9, LARANJA);
+    int bx = 120 + 12, by = IY - 9;
+    gfx->fillCircle(bx, by, 8, VERDE_TUR);
     sprintf(buf, "%d", pendentes);
     int16_t x1;
     int w = larguraDe(buf, FONTE_PEQUENA, &x1);
     escrever(buf, bx - w / 2 - x1, by + 5, FONTE_PEQUENA, PRETO);
   }
 
-  if (alerta) {
-    // Pisca o relógio laranja quando o tempo acabou
-    bool aceso = (millis() / 400) % 2;
-    desenharBotaoTomate(BT_POMODORO, FUNDO_LARANJA, LARANJA, aceso);
-  } else if (estado == RODANDO || estado == PAUSADO) {
-    // Contando: mostra o tempo que falta (número diz mais que o ícone aqui)
-    bool foco = (fase == FOCO);
-    uint16_t cor = estado == PAUSADO ? CINZA : (foco ? CORAL : VERDE);
-    gfx->fillRoundRect(BT_POMODORO.x, BT_POMODORO.y, BT_POMODORO.w, BT_POMODORO.h, 12,
-                       foco ? FUNDO_VERMELHO : FUNDO_VERDE);
-    gfx->drawRoundRect(BT_POMODORO.x, BT_POMODORO.y, BT_POMODORO.w, BT_POMODORO.h, 12, cor);
-    formatarRestante(buf);
-    int16_t x1;
-    int w = larguraDe(buf, FONTE_DESTAQUE, &x1);
-    escrever(buf, BT_POMODORO.x + (BT_POMODORO.w - w) / 2 - x1, BT_POMODORO.y + 27,
-             FONTE_DESTAQUE, cor);
+  if (c.ok) {
+    uint16_t cor;
+    descreverTempo(c.codigo, cor);
+    desenharIcone(ICONES_TEMPO_P, iconeDoTempo(c.codigo, noite), 192, IY - 8, cor);
   } else {
-    desenharBotaoTomate(BT_POMODORO, CARTAO, CONTORNO, true);
+    desenharIcone(ICONES_TEMPO_P, IC_SOL_NUVEM, 192, IY - 8, TEMA_TEXTO2);
   }
+  centroEm("Clima", 200, LY, FONTE_PEQUENA, TEMA_TEXTO2);
 
-  // Noturno: lua amarela; quando ligado, o botão fica "aceso" (fundo laranja)
-  if (modoNoturno) desenharBotaoIcone(BT_NOTURNO, ICONES_TEMPO, IC_LUA, AZ_SAFIRA, AMARELO);
-  else             desenharBotaoIcone(BT_NOTURNO, ICONES_TEMPO, IC_LUA, CARTAO, AMARELO);
+  // Pomodoro: tomate; contando = mostra o tempo que falta e uma risca colorida em cima
+  desenharTomate(280, IY + 1, 7);
+  if (alerta) {
+    bool aceso = (millis() / 400) % 2;
+    gfx->fillRect(250, ABA_Y + 1, 60, 2, aceso ? TEMA_CORAL : TEMA_PAINEL);
+    centroEm("Acabou!", 280, LY, FONTE_PEQUENA, aceso ? TEMA_CORAL : TEMA_TEXTO2);
+  } else if (estado == RODANDO || estado == PAUSADO) {
+    uint16_t cor = estado == PAUSADO ? TEMA_TEXTO2 : corDaFase(fase);
+    gfx->fillRect(250, ABA_Y + 1, 60, 2, cor);
+    formatarRestante(buf);
+    centroEm(buf, 280, LY, FONTE_PEQUENA, cor);
+  } else {
+    centroEm("Pomodoro", 280, LY, FONTE_PEQUENA, TEMA_TEXTO2);
+  }
 }
 
 // Qual ícone combina com o código do tempo (padrão WMO)?
@@ -1000,133 +1097,174 @@ void cortarParaCaber(const char *origem, char *saida, int larguraMax, const Font
   }
 }
 
-// Caixinha de marcar: vazia, ou verde com um "v" desenhado
-void desenharCaixa(int x, int y, bool marcada) {
+// Caixinha de marcar: vazia, ou cheia com um "v" desenhado
+void desenharCaixa(int x, int y, bool marcada) {   // caixinha de 14x14
   if (marcada) {
-    gfx->fillRoundRect(x, y, 18, 18, 4, AZ_SAFIRA);
+    gfx->fillRoundRect(x, y, 14, 14, 3, TEMA_BORDA);
     for (int d = 0; d < 2; d++) {                  // 2 linhas = traço mais grosso
-      gfx->drawLine(x + 4, y + 9 + d, x + 7, y + 13 + d, BRANCO);
-      gfx->drawLine(x + 7, y + 13 + d, x + 14, y + 4 + d, BRANCO);
+      gfx->drawLine(x + 3, y + 7 + d, x + 5, y + 10 + d, TEMA_TEXTO);
+      gfx->drawLine(x + 5, y + 10 + d, x + 11, y + 3 + d, TEMA_TEXTO);
     }
   } else {
-    gfx->drawRoundRect(x, y, 18, 18, 4, AZ_CELADON);
+    gfx->drawRoundRect(x, y, 14, 14, 3, TEMA_TEXTO2);
   }
+}
+
+// Altura de cada linha da lista (encolhe quando há muitas tarefas)
+int passoDaLista() {
+  if (qtdTarefas == 0) return 32;
+  int p = (LISTA_FIM - LISTA_TOPO) / qtdTarefas;
+  return p > 32 ? 32 : p;
 }
 
 void desenharTelaTarefas(bool temHora, struct tm &agora) {
   char buf[TAM_TEXTO + 4];
-  gfx->fillScreen(PRETO);
-
-  // Na barra de cima, à direita, fica o endereço para abrir no celular
+  gfx->fillScreen(TEMA_FUNDO);
   String ip = WiFi.localIP().toString();
-  desenharBarraTopo("Tarefas", ip.c_str(), AZ_CAROLINA);
-  desenharBloco(4, 30, LARGURA_LISTA - 2, 208);   // bloco da lista
 
-  const int meioLista = LARGURA_LISTA / 2 + 2;
+  // Cabeçalho: título, endereço da página e o selo "N pendentes"
+  gfx->fillRect(0, 0, W, 36, TEMA_PAINEL);
+  gfx->drawFastHLine(0, 36, W, TEMA_BORDA);
+  escrever("Tarefas", 10, 17, FONTE_TEXTO, TEMA_TEXTO);
+  escrever(ip.c_str(), 10, 31, FONTE_PEQUENA, TEMA_TEXTO2);
+  int pendentes = tarefasPendentes();
+  if (qtdTarefas > 0) {
+    if (pendentes > 0) snprintf(buf, sizeof(buf), "%d pendente%s", pendentes, pendentes > 1 ? "s" : "");
+    else               strcpy(buf, "tudo feito!");
+    int w = larguraDe(buf, FONTE_PEQUENA);
+    gfx->fillRoundRect(W - 22 - w, 8, w + 14, 20, 10, TEMA_CARTAO);
+    gfx->drawRoundRect(W - 22 - w, 8, w + 14, 20, 10, TEMA_BORDA);
+    escrever(buf, W - 15 - w, 22, FONTE_PEQUENA, pendentes > 0 ? TEMA_TEXTO : TEMA_VERDE);
+  }
+
   if (qtdTarefas == 0) {
-    centroEm("Nenhuma tarefa :)", meioLista, 80, FONTE_DESTAQUE, CINZA);
-    centroEm("Adicione pelo celular:", meioLista, 126, FONTE_TEXTO, AZ_CLARO);
-    String endereco = "http://" + ip;
-    centroEm(endereco.c_str(), meioLista, 152, FONTE_TEXTO, AZ_CAROLINA);
-    centroEm("(na mesma rede Wi-Fi)", meioLista, 176, FONTE_PEQUENA, CINZA);
+    centro("Nenhuma tarefa :)", 100, FONTE_DESTAQUE, TEMA_TEXTO2);
+    centro("Toque em Adicionar para ver", 134, FONTE_PEQUENA, TEMA_TEXTO2);
+    centro("como incluir pelo celular", 152, FONTE_PEQUENA, TEMA_TEXTO2);
   } else {
+    int passo = passoDaLista();
+    bool grande = passo >= 24;                     // muitas tarefas = letra menor
+    Fonte f = grande ? Fonte(FONTE_TEXTO) : Fonte(FONTE_PEQUENA);
     for (int i = 0; i < qtdTarefas; i++) {
-      int y = LISTA_TOPO + i * LISTA_LINHA;
-      desenharCaixa(12, y + 4, tarefas[i].feita);
-      cortarParaCaber(tarefas[i].texto, buf, LARGURA_LISTA - 48, FONTE_TEXTO);
-      uint16_t cor = tarefas[i].feita ? CINZA : AZ_CLARO;
-      escrever(buf, 38, y + 19, FONTE_TEXTO, cor);
+      int y = LISTA_TOPO + i * passo, h = passo - 4;
+      desenharBloco(8, y, W - 16, h);
+      desenharCaixa(16, y + (h - 14) / 2, tarefas[i].feita);
+      cortarParaCaber(tarefas[i].texto, buf, W - 60, f);
+      int yb = y + h / 2 + (grande ? 6 : 5);
+      escrever(buf, 38, yb, f, tarefas[i].feita ? TEMA_TEXTO2 : TEMA_TEXTO);
       if (tarefas[i].feita)                        // risca a tarefa feita
-        gfx->drawFastHLine(38, y + 13, larguraDe(buf, FONTE_TEXTO), CINZA);
-      if (i < qtdTarefas - 1)
-        gfx->drawFastHLine(10, y + LISTA_LINHA - 1, LARGURA_LISTA - 14, LINHA_FRACA);
+        gfx->drawFastHLine(38, yb - (grande ? 5 : 4), larguraDe(buf, f), TEMA_TEXTO2);
     }
   }
 
-  desenharBotaoIcone(BT_LIMPAR, ICONES_CHECK, IC_X, CARTAO, AZ_CLARO);       // limpar feitas
-  desenharBotaoIcone(BT_VOLTAR, ICONES_EMBED, IC_CASA, CARTAO, AZ_CAROLINA);  // voltar ao início
+  desenharBarraBaixo();
+  desenharBotaoTexto(BT_ADICIONAR, SIM_MAIS, "Adicionar", true);
+  desenharBotaoTexto(BT_LIMPAR, SIM_X, "Limpar", false);
+  desenharBotaoTexto(BT_HOME, SIM_CASA, "Home", false);
+
+  if (popupEndereco) {                             // janelinha do "Adicionar"
+    String endereco = "http://" + ip;
+    gfx->fillRoundRect(30, 46, 260, 136, 8, TEMA_CARTAO);
+    contornoGrosso(30, 46, 260, 136, TEMA_AZUL);
+    centro("Adicione pelo celular:", 80, FONTE_TEXTO, TEMA_TEXTO);
+    centro(endereco.c_str(), 112, FONTE_DESTAQUE, TEMA_AZUL);
+    centro("(na mesma rede Wi-Fi)", 136, FONTE_PEQUENA, TEMA_TEXTO2);
+    centro("toque para fechar", 168, FONTE_PEQUENA, TEMA_TEXTO2);
+  }
 }
 
 // =====================================================================
 //  TELA POMODORO (desenha tudo do zero na folha invisível)
 // =====================================================================
 void desenharTelaPomodoro(bool temHora, struct tm &agora) {
-  char buf[40];
-  gfx->fillScreen(PRETO);
+  char buf[48];
+  gfx->fillScreen(TEMA_FUNDO);
 
-  if (temHora) sprintf(buf, "%02d:%02d", agora.tm_hour, agora.tm_min);
-  else         strcpy(buf, "--:--");
-  desenharBarraTopo("Pomodoro", buf, AZ_CLARO);
-  desenharBloco(4, 32, W - 8, 146);   // bloco do cronômetro
+  // Em qual foco do "pacote" de 4 estamos (depois do 4º vem a pausa longa)
+  int ciclo = (fase == FOCO) ? focosSeguidos % FOCOS_ATE_PAUSA_LONGA + 1
+                             : (focosSeguidos + FOCOS_ATE_PAUSA_LONGA - 1) % FOCOS_ATE_PAUSA_LONGA + 1;
+  snprintf(buf, sizeof(buf), "Ciclo %d/%d", ciclo, FOCOS_ATE_PAUSA_LONGA);
+  desenharBarraTopo("Pomodoro", buf, TEMA_TEXTO2);
 
-  // Nome da fase (pisca quando o tempo acaba)
-  bool apagado = alerta && ((millis() / 400) % 2);
-  if (!apagado) centro(nomeDaFase(fase), 58, FONTE_FASE, corDaFase(fase));
-
-  // Cronômetro grande (cinza quando pausado)
+  // Anel: a parte colorida é o tempo que ainda falta (começa no topo)
+  const int CX = W / 2, CY = 110, R = 62, ESP = 8;
+  uint16_t cor = (estado == PAUSADO) ? TEMA_TEXTO2 : corDaFase(fase);
+  gfx->fillArc(CX, CY, R, R - ESP, 0, 360, TEMA_BORDA);
+  float ang = 360.0f * restante() / duracaoDaFase(fase);
+  if (ang > 0.5f) {
+    if (ang <= 90) {
+      gfx->fillArc(CX, CY, R, R - ESP, 270, 270 + ang, cor);
+    } else {                                       // passa do "zero grau": 2 pedaços
+      gfx->fillArc(CX, CY, R, R - ESP, 270, 360, cor);
+      gfx->fillArc(CX, CY, R, R - ESP, 0, ang - 90, cor);
+    }
+  }
   formatarRestante(buf);
-  centro(buf, 120, FONTE_CRONOMETRO, estado == PAUSADO ? CINZA : AZ_CLARO);
+  centroEm(buf, CX, CY + 10, FONTE_TEMP, estado == PAUSADO ? TEMA_TEXTO2 : TEMA_TEXTO);
+  bool apagado = alerta && ((millis() / 400) % 2);     // pisca quando o tempo acaba
+  if (!apagado) centroEm(nomeDaFase(fase), CX, CY + 32, FONTE_PEQUENA, cor);
 
-  // Barra de progresso (larga, aproveitando a tela deitada)
-  uint32_t total = duracaoDaFase(fase);
-  uint32_t feito = total - restante();
-  int larg = (uint64_t)276 * feito / total;
-  gfx->drawRoundRect(20, 132, 280, 12, 4, AZ_CELADON);
-  if (larg > 0) gfx->fillRoundRect(22, 134, larg, 8, 3, corDaFase(fase));
+  // Linha de informações
+  snprintf(buf, sizeof(buf), "Ciclos hoje: %d", ciclosHoje);
+  escrever(buf, 10, 192, FONTE_PEQUENA, TEMA_TEXTO2);
+  const char *proxima;
+  int minutos;
+  if (fase == FOCO) {
+    bool longa = (focosSeguidos + 1) % FOCOS_ATE_PAUSA_LONGA == 0;
+    proxima = longa ? "Pausa longa" : "Pausa";
+    minutos = longa ? MINUTOS_PAUSA_LONGA : MINUTOS_PAUSA;
+  } else {
+    proxima = "Foco";
+    minutos = MINUTOS_FOCO;
+  }
+  snprintf(buf, sizeof(buf), "Próximo: %s (%d min)", proxima, minutos);
+  escrever(buf, W - 10 - larguraDe(buf, FONTE_PEQUENA), 192, FONTE_PEQUENA, TEMA_TEXTO2);
 
-  sprintf(buf, "Ciclos hoje: %d", ciclosHoje);
-  centro(buf, 166, FONTE_TEXTO, TITULO);
-
-  // Botões: [pular] [iniciar/pausar] [voltar]
-  if (estado == RODANDO) desenharBotaoIcone(BT_PRINCIPAL, ICONES_PLAY, IC_PAUSAR,  CARTAO, LARANJA);
-  else                   desenharBotaoIcone(BT_PRINCIPAL, ICONES_PLAY, IC_INICIAR, CARTAO,   VERDE);
-  desenharBotaoIcone(BT_PULAR,       ICONES_PLAY,  IC_PULAR, CARTAO, AZ_CLARO);
-  desenharBotaoIcone(BT_POMO_VOLTAR, ICONES_EMBED, IC_CASA,  CARTAO,  AZ_CAROLINA);
+  // Botões: o que dá para fazer agora fica em azul
+  desenharBarraBaixo();
+  desenharBotaoTexto(BT_PLAY,      SIM_PLAY,      "Play",      estado != RODANDO);
+  desenharBotaoTexto(BT_PAUSA,     SIM_PAUSA,     "Pausa",     estado == RODANDO);
+  desenharBotaoTexto(BT_REINICIAR, SIM_REINICIAR, "Reiniciar", false);
+  desenharBotaoTexto(BT_HOME,      SIM_CASA,      "Home",      false);
 }
 
 // =====================================================================
 //  AGENDA: cartão na tela inicial, tela completa e aviso
 // =====================================================================
 
-// Uma linha de compromisso: hora (ou "dia todo") + título
-void desenharLinhaEvento(const Evento &e, int yBase, time_t agora, int larguraTitulo) {
-  char hora[12], titulo[TAM_TEXTO + 4];
-  bool passou = e.fim <= agora;
-  bool acontecendo = !e.diaInteiro && e.inicio <= agora && agora < e.fim;
-
-  if (e.diaInteiro) escrever("dia todo", 12, yBase - 1, FONTE_PEQUENA, AZ_CAROLINA);
-  else {
-    formatarHora(e.inicio, hora);
-    escrever(hora, 12, yBase, FONTE_TEXTO, passou ? CINZA : (acontecendo ? VERDE : AZ_CAROLINA));
-  }
-  cortarParaCaber(e.titulo, titulo, larguraTitulo, FONTE_TEXTO);
-  escrever(titulo, 76, yBase, FONTE_TEXTO, passou ? CINZA : AZ_CLARO);
-}
 
 void desenharCartaoAgenda() {
-  desenharBloco(4, 132, W - 8, 64);
-  escrever("Agenda", 12, 147, FONTE_PEQUENA, TITULO);
+  const Botao &b = CARTAO_AGENDA;
+  desenharBloco(b.x, b.y, b.w, b.h);
+  int x0 = b.x + 8;
+  escrever("Agenda", x0, b.y + 20, FONTE_TEXTO, TEMA_TEXTO);
 
   if (!agendaConfigurada()) {
-    centro("Agenda ainda não configurada", 166, FONTE_PEQUENA, CINZA);
-    centro("(veja NOTAS.md)", 184, FONTE_PEQUENA, CINZA);
+    escrever("não configurada", x0, b.y + 44, FONTE_PEQUENA, TEMA_TEXTO2);
     return;
   }
   if (!agendaOk) {
-    centro("buscando agenda...", 172, FONTE_TEXTO, CINZA);
+    escrever("buscando...", x0, b.y + 44, FONTE_PEQUENA, TEMA_TEXTO2);
     return;
   }
 
-  // Mostra até 2 compromissos de HOJE que ainda não acabaram
+  // Até 2 compromissos de HOJE que ainda não acabaram
   Evento lista[MAX_EVENTOS];
   int n = copiarEventos(lista);
   time_t agora = time(nullptr);
   int mostrados = 0, deAmanha = -1;
+  char hora[12], titulo[TAM_TEXTO + 4];
   for (int i = 0; i < n && mostrados < 2; i++) {
-    int dia = diaRelativo(lista[i].inicio);
     if (lista[i].fim <= agora) continue;
-    if (dia <= 0) {                                 // hoje (ou começou antes e continua)
-      desenharLinhaEvento(lista[i], 167 + mostrados * 22, agora, W - 90);
+    int dia = diaRelativo(lista[i].inicio);
+    if (dia <= 0) {
+      int yb = b.y + 44 + mostrados * 20;
+      bool acontecendo = !lista[i].diaInteiro && lista[i].inicio <= agora;
+      if (lista[i].diaInteiro) strcpy(hora, "Dia");
+      else                     formatarHora(lista[i].inicio, hora);
+      escrever(hora, x0, yb, FONTE_PEQUENA, acontecendo ? TEMA_VERDE : TEMA_AZUL);
+      cortarParaCaber(lista[i].titulo, titulo, b.w - 56, FONTE_PEQUENA);
+      escrever(titulo, x0 + 40, yb, FONTE_PEQUENA, TEMA_TEXTO);
       mostrados++;
     } else if (dia == 1 && deAmanha < 0) {
       deAmanha = i;
@@ -1134,86 +1272,109 @@ void desenharCartaoAgenda() {
   }
 
   if (mostrados == 0) {
-    centro("Nada mais na agenda hoje", 168, FONTE_TEXTO, CINZA);
-    if (deAmanha >= 0) {
-      char hora[12], linha[TAM_TEXTO + 30], cortada[TAM_TEXTO + 4];
-      formatarHora(lista[deAmanha].inicio, hora);
-      snprintf(linha, sizeof(linha), "Amanhã %s: %s",
-               lista[deAmanha].diaInteiro ? "" : hora, lista[deAmanha].titulo);
-      cortarParaCaber(linha, cortada, W - 24, FONTE_PEQUENA);
-      centro(cortada, 187, FONTE_PEQUENA, CINZA);
+    // Selo verde "livre" (com um "v" desenhado, se couber)
+    const char *txt = deAmanha < 0 ? "Livre hoje e amanhã" : "Livre hoje";
+    gfx->fillRoundRect(x0 - 2, b.y + 30, b.w - 12, 22, 5, TEMA_VERDE_F);
+    escrever(txt, x0 + 4, b.y + 45, FONTE_PEQUENA, TEMA_VERDE);
+    int tx = x0 + 4 + larguraDe(txt, FONTE_PEQUENA) + 6;
+    if (tx + 9 < b.x + b.w - 8) {
+      gfx->drawLine(tx, b.y + 40, tx + 3, b.y + 43, TEMA_VERDE);
+      gfx->drawLine(tx + 3, b.y + 43, tx + 9, b.y + 36, TEMA_VERDE);
+    }
+    if (deAmanha >= 0) {                            // o primeiro de amanhã, em cinza
+      char linha[TAM_TEXTO + 30];
+      if (lista[deAmanha].diaInteiro) hora[0] = 0;
+      else                            formatarHora(lista[deAmanha].inicio, hora);
+      snprintf(linha, sizeof(linha), "Amanhã %s %s", hora, lista[deAmanha].titulo);
+      cortarParaCaber(linha, titulo, b.w - 16, FONTE_PEQUENA);
+      escrever(titulo, x0, b.y + 70, FONTE_PEQUENA, TEMA_TEXTO2);
     }
   }
 }
 
 void desenharTelaAgenda(bool temHora, struct tm &agora) {
-  char buf[40];
-  gfx->fillScreen(PRETO);
-  if (temHora) sprintf(buf, "%02d:%02d", agora.tm_hour, agora.tm_min);
-  else         strcpy(buf, "--:--");
-  desenharBarraTopo("Agenda", buf, AZ_CLARO);
-  desenharBloco(4, 30, LARGURA_LISTA - 2, 208);   // bloco da lista
+  char buf[48];
+  gfx->fillScreen(TEMA_FUNDO);
+  buf[0] = 0;
+  if (agendaAtualizadaEm > 0) {
+    char hora[12];
+    formatarHora(agendaAtualizadaEm, hora);
+    snprintf(buf, sizeof(buf), "Atualizada: %s", hora);
+  }
+  desenharBarraTopo("Agenda", buf, TEMA_TEXTO2);
+  desenharBarraBaixo();
+  desenharBotaoTexto(BT_ATUALIZAR, SIM_REINICIAR, "Atualizar", false);
+  desenharBotaoTexto(BT_HOME, SIM_CASA, "Home", false);
 
-  const int meioLista = LARGURA_LISTA / 2 + 2;
   if (!agendaConfigurada()) {
-    centroEm("Agenda não configurada", meioLista, 90, FONTE_DESTAQUE, CINZA);
-    centroEm("Cole o endereço do script", meioLista, 130, FONTE_TEXTO, AZ_CLARO);
-    centroEm("em segredos.h (AGENDA_URL)", meioLista, 154, FONTE_TEXTO, AZ_CLARO);
-  } else if (!agendaOk) {
-    centroEm("buscando agenda...", meioLista, 120, FONTE_TEXTO, CINZA);
-  } else {
-    Evento lista[MAX_EVENTOS];
-    int n = copiarEventos(lista);
-    time_t hoje = time(nullptr);
-    int y = 30, diaAtual = -99;
-    if (n == 0) centroEm("Agenda livre hoje e amanhã!", meioLista, 120, FONTE_TEXTO, VERDE);
-
-    for (int i = 0; i < n && y < 186; i++) {
-      int dia = diaRelativo(lista[i].inicio);
-      if (dia < 0) dia = 0;                          // começou antes de hoje: conta como hoje
-      if (dia != diaAtual) {                         // título "Hoje" / "Amanhã"
-        diaAtual = dia;
-        escrever(dia == 0 ? "Hoje" : "Amanhã", 12, y + 16, FONTE_PEQUENA, TITULO);
-        gfx->drawFastHLine(12, y + 21, LARGURA_LISTA - 18, LINHA_FRACA);
-        y += 24;
-      }
-      desenharLinhaEvento(lista[i], y + 18, hoje, LARGURA_LISTA - 84);
-      y += 26;
-    }
-
-    if (agendaAtualizadaEm > 0) {
-      char hora[12];
-      formatarHora(agendaAtualizadaEm, hora);
-      snprintf(buf, sizeof(buf), "Atualizada às %s", hora);
-      centroEm(buf, meioLista, 230, FONTE_PEQUENA, CINZA);
-    }
+    centro("Agenda não configurada", 90, FONTE_DESTAQUE, TEMA_TEXTO2);
+    centro("Cole o endereço do script", 130, FONTE_TEXTO, TEMA_TEXTO);
+    centro("em segredos.h (AGENDA_URL)", 154, FONTE_TEXTO, TEMA_TEXTO);
+    return;
+  }
+  if (!agendaOk) {
+    centro("buscando agenda...", 116, FONTE_TEXTO, TEMA_TEXTO2);
+    return;
   }
 
-  desenharBotaoIcone(BT_LIMPAR, ICONES_EMBED, IC_ATUALIZAR, CARTAO, AZ_CAROLINA);  // atualizar
-  desenharBotaoIcone(BT_VOLTAR, ICONES_EMBED, IC_CASA,      CARTAO,  AZ_CAROLINA);
+  Evento lista[MAX_EVENTOS];
+  int n = copiarEventos(lista);
+  time_t hoje = time(nullptr);
+  if (n == 0) {
+    gfx->fillRoundRect(30, 92, 260, 38, 8, TEMA_VERDE_F);
+    centro("Agenda livre hoje e amanhã!", 117, FONTE_TEXTO, TEMA_VERDE);
+    return;
+  }
+
+  // Lista: título "Hoje"/"Amanhã" e um bloco por compromisso
+  int y = 34, diaAtual = -99;
+  char hora[12], titulo[TAM_TEXTO + 4];
+  for (int i = 0; i < n && y < 172; i++) {
+    int dia = diaRelativo(lista[i].inicio);
+    if (dia < 0) dia = 0;                          // começou antes de hoje: conta como hoje
+    if (dia != diaAtual) {
+      diaAtual = dia;
+      escrever(dia == 0 ? "Hoje" : "Amanhã", 10, y + 13, FONTE_PEQUENA, TEMA_TEXTO2);
+      y += 18;
+      if (y >= 172) break;
+    }
+    const Evento &e = lista[i];
+    bool passou = e.fim <= hoje;
+    bool acontecendo = !e.diaInteiro && e.inicio <= hoje && hoje < e.fim;
+    desenharBloco(8, y, W - 16, 24);
+    uint16_t corHora = passou ? TEMA_TEXTO2 : (acontecendo ? TEMA_VERDE : TEMA_AZUL);
+    if (e.diaInteiro) escrever("dia todo", 16, y + 16, FONTE_PEQUENA, corHora);
+    else {
+      formatarHora(e.inicio, hora);
+      escrever(hora, 16, y + 17, FONTE_TEXTO, corHora);
+    }
+    cortarParaCaber(e.titulo, titulo, W - 96, FONTE_TEXTO);
+    escrever(titulo, 80, y + 17, FONTE_TEXTO, passou ? TEMA_TEXTO2 : TEMA_TEXTO);
+    y += 27;
+  }
 }
 
 // Janela por cima de qualquer tela: "Em 10 min: Dentista"
 void desenharAvisoAgenda() {
   char buf[TAM_TEXTO + 20], titulo[TAM_TEXTO + 4], hora[12];
-  gfx->fillRoundRect(30, 36, 260, 176, 10, CARTAO);
-  gfx->drawRoundRect(30, 36, 260, 176, 10, AZ_CAROLINA);
-  gfx->drawRoundRect(31, 37, 258, 174, 9, AZ_CAROLINA);
+  gfx->fillRoundRect(30, 36, 260, 176, 10, TEMA_CARTAO);
+  gfx->drawRoundRect(30, 36, 260, 176, 10, TEMA_AZUL);
+  gfx->drawRoundRect(31, 37, 258, 174, 9, TEMA_AZUL);
 
   long falta = (long)(avisoEvento.inicio - time(nullptr));
   if (falta > 60)      snprintf(buf, sizeof(buf), "Em %ld min", (falta + 59) / 60);
   else if (falta > 0)  strcpy(buf, "Em instantes!");
   else                 strcpy(buf, "Começou!");
-  centro(buf, 76, FONTE_FASE, AMARELO);
+  centro(buf, 76, FONTE_FASE, TEMA_AMARELO);
 
   cortarParaCaber(avisoEvento.titulo, titulo, 236, FONTE_DESTAQUE);
-  centro(titulo, 114, FONTE_DESTAQUE, AZ_CLARO);
+  centro(titulo, 114, FONTE_DESTAQUE, TEMA_TEXTO);
 
   formatarHora(avisoEvento.inicio, hora);
   snprintf(buf, sizeof(buf), "às %s", hora);
-  centro(buf, 146, FONTE_TEXTO, AZ_CLARO);
+  centro(buf, 146, FONTE_TEXTO, TEMA_TEXTO);
 
-  centro("toque para fechar", 192, FONTE_PEQUENA, CINZA);
+  centro("toque para fechar", 192, FONTE_PEQUENA, TEMA_TEXTO2);
 }
 
 // =====================================================================
@@ -1301,64 +1462,74 @@ void verificarToque() {
     else if (alerta) {                 // primeiro toque só silencia o alerta
       alerta = false;
     }
+    else if (popupEndereco) {          // toque fecha a janelinha do endereço
+      popupEndereco = false;
+    }
     else if (tela == INICIO) {
       if (dentro(BT_DESLIGAR, x, y)) {
         somClique();
         segurandoDesligar = true;          // o loop confere se continua segurando
         desligarDesde = millis();
-      } else if (dentro(AREA_CLIMA, x, y)) {
-        somClique();
-        tela = CLIMA;
-      } else if (dentro(CARTAO_AGENDA, x, y)) {
-        somClique();
-        tela = AGENDA;
-      } else if (dentro(BT_TAREFAS, x, y)) {
-        somClique();
-        tela = TAREFAS;
-      } else if (dentro(BT_POMODORO, x, y)) {
-        somClique();
-        tela = POMODORO;
       } else if (dentro(BT_NOTURNO, x, y)) {
         somClique();
         definirModoNoturno(!modoNoturno);
+      } else if (dentro(AREA_CLIMA, x, y) || dentro(ABA_CLIMA, x, y)) {
+        somClique();
+        tela = CLIMA;
+      } else if (dentro(CARTAO_AGENDA, x, y) || dentro(ABA_AGENDA, x, y)) {
+        somClique();
+        tela = AGENDA;
+      } else if (dentro(ABA_TAREFAS, x, y)) {
+        somClique();
+        tela = TAREFAS;
+      } else if (dentro(ABA_POMODORO, x, y)) {
+        somClique();
+        tela = POMODORO;
       }
     }
     else if (tela == AGENDA) {
-      if (dentro(BT_LIMPAR, x, y)) {        // "Atualizar"
+      if (dentro(BT_ATUALIZAR, x, y)) {
         somClique();
         atualizarAgendaAgora();
-      } else if (dentro(BT_VOLTAR, x, y)) {
+      } else if (dentro(BT_HOME, x, y)) {
         somClique();
         tela = INICIO;
       }
     }
     else if (tela == CLIMA) {
-      if (dentro(BT_CLIMA_VOLTAR, x, y)) {
+      if (dentro(BT_HOME, x, y)) {
         somClique();
         tela = INICIO;
       }
     }
     else if (tela == TAREFAS) {
-      int linha = (y - LISTA_TOPO) / LISTA_LINHA;   // em qual linha o dedo caiu
-      if (x < LARGURA_LISTA && y >= LISTA_TOPO && linha < qtdTarefas) {
+      int passo = passoDaLista();
+      int linha = (y - LISTA_TOPO) / passo;        // em qual linha o dedo caiu
+      if (y >= LISTA_TOPO && y < BARRA_Y && linha < qtdTarefas) {
         somClique();
         alternarTarefa(linha);
+      } else if (dentro(BT_ADICIONAR, x, y)) {
+        somClique();
+        popupEndereco = true;
       } else if (dentro(BT_LIMPAR, x, y)) {
         somClique();
         limparFeitas();
-      } else if (dentro(BT_VOLTAR, x, y)) {
+      } else if (dentro(BT_HOME, x, y)) {
         somClique();
         tela = INICIO;
       }
     }
     else {  // tela POMODORO
-      if (dentro(BT_PRINCIPAL, x, y)) {
+      if (dentro(BT_PLAY, x, y)) {
         somClique();
-        iniciarOuPausar();
-      } else if (dentro(BT_PULAR, x, y)) {
+        if (estado != RODANDO) iniciarOuPausar();
+      } else if (dentro(BT_PAUSA, x, y)) {
         somClique();
-        proximaFase(false);
-      } else if (dentro(BT_POMO_VOLTAR, x, y)) {
+        if (estado == RODANDO) iniciarOuPausar();
+      } else if (dentro(BT_REINICIAR, x, y)) {
+        somClique();
+        reiniciarFase();
+      } else if (dentro(BT_HOME, x, y)) {
         somClique();
         tela = INICIO;
       }

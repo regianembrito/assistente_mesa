@@ -25,7 +25,7 @@ Placa: **ESP32-S3 Display 2.8" (ES3C28P)** — tela 240x320 com toque, Wi-Fi, so
 - 🔤 Fontes: relógio e cronômetro em "Retrô digital" (7 segmentos, da U8g2);
   textos em **Jost** (gratuita, licença OFL, inspirada na Futura), na aba
   `fontes_jost.h`. Para mudar tamanho/peso, rode o conversor (precisa de Python + Pillow):
-  `python ttf_para_gfx.py Jost.ttf fontes_jost.h JostTemp:32:500 JostFase:22:550 JostDestaque:19:550 JostTexto:16:450 JostPequena:13:450`
+  `python ttf_para_gfx.py Jost.ttf fontes_jost.h JostTemp:32:500 JostFase:22:550 JostDestaque:19:550 JostTexto:16:450 JostPequena:13:450 JostRelogio:52:500`
   (NOME:TAMANHO_EM_PIXELS:PESO — peso vai de 100 fino a 900 grosso).
   A Jost.ttf vem de https://github.com/google/fonts/tree/main/ofl/jost
 - 🎙️ Comandos de voz SEM internet (ESP-SR, roda na placa): diga **"Hi ESP"**
@@ -51,8 +51,13 @@ Placa: **ESP32-S3 Display 2.8" (ES3C28P)** — tela 240x320 com toque, Wi-Fi, so
   Blocos com a paleta azul dela (coolors: 13293D, 006494, 247BA0, 1B98E0, E8F1F2 —
   constantes `AZ_...` no .ino): agora, umidade/pressão/chuva/vento (bússola),
   próximos 4 dias, nascer/pôr do sol e fase da lua (calculada na placa, hemisfério sul).
-- 🔷 Visual "blocos" em TODAS as telas: fundo preto, borda de 2 px azul 1B98E0
-  (`desenharBloco`, `contornoGrosso`, `CARTAO`/`CONTORNO`/`TITULO`/`AZ_CLARO`).
+- 🔷 Visual do "conceito" (12/12): fundo azul-ardósia, blocos com contorno fino, barras
+  em cima e embaixo. Cores `TEMA_...` no .ino (FUNDO, PAINEL, CARTAO, BORDA, TEXTO, TEXTO2,
+  AZUL, VERDE, CORAL, AMARELO). Dashboard com abas (Agenda, Tarefas, Clima, Pomodoro);
+  bloco e aba do clima/agenda abrem a mesma tela; lua no topo = modo noturno.
+  Botões com texto: `desenharBotaoTexto` + símbolos desenhados (`desenharSimbolo`).
+  Relógio grande em Jost 52 (`JostRelogio`, gerado com o ttf_para_gfx.py).
+  Pomodoro: Play / Pausa / Reiniciar / Home (pular fase só pela voz: "skip").
 - ⏻ Desligar: na tela inicial, segurar o ⏻ (topo, ao lado do WiFi) por 2 s → "sono profundo"
   (tela, luz, LED, Wi-Fi e voz param; o pino da luz fica preso em 0). Para ligar: botão RST.
 - 🍅 Botão do Pomodoro com um tomate desenhado (`desenharTomate`).
