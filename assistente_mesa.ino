@@ -40,6 +40,7 @@
 #include "agenda.h"     // compromissos da Agenda do Google (aba agenda.h)
 #include "voz.h"        // comandos de voz "Hi ESP" (aba voz.h)
 #include "descanso.h"   // descanso de tela com fotos (aba descanso.h)
+#define USAR_DESCANSO false  // true = liga o descanso de tela com fotos de novo
 
 // ---------- Tempos do Pomodoro (em minutos) ----------
 // DICA: para testar rápido, troque para 1, 1 e 2 e grave de novo.
@@ -1126,7 +1127,8 @@ void desenharTelaTarefas(bool temHora, struct tm &agora) {
   gfx->fillRect(0, 0, W, 36, TEMA_PAINEL);
   gfx->drawFastHLine(0, 36, W, TEMA_BORDA);
   escrever("Tarefas", 10, 17, FONTE_TEXTO, TEMA_TEXTO);
-  escrever(ip.c_str(), 10, 31, FONTE_PEQUENA, TEMA_TEXTO2);
+  String enderecos = "assistente.local · " + ip;     // nome fácil (mDNS) e o IP
+  escrever(enderecos.c_str(), 10, 31, FONTE_PEQUENA, TEMA_TEXTO2);
   int pendentes = tarefasPendentes();
   if (qtdTarefas > 0) {
     if (pendentes > 0) snprintf(buf, sizeof(buf), "%d pendente%s", pendentes, pendentes > 1 ? "s" : "");
@@ -1163,13 +1165,14 @@ void desenharTelaTarefas(bool temHora, struct tm &agora) {
   desenharBotaoTexto(BT_HOME, SIM_CASA, "Home", false);
 
   if (popupEndereco) {                             // janelinha do "Adicionar"
-    String endereco = "http://" + ip;
-    gfx->fillRoundRect(30, 46, 260, 136, 8, TEMA_CARTAO);
-    contornoGrosso(30, 46, 260, 136, TEMA_AZUL);
-    centro("Adicione pelo celular:", 80, FONTE_TEXTO, TEMA_TEXTO);
-    centro(endereco.c_str(), 112, FONTE_DESTAQUE, TEMA_AZUL);
-    centro("(na mesma rede Wi-Fi)", 136, FONTE_PEQUENA, TEMA_TEXTO2);
-    centro("toque para fechar", 168, FONTE_PEQUENA, TEMA_TEXTO2);
+    String outro = "ou http://" + ip;
+    gfx->fillRoundRect(24, 46, 272, 136, 8, TEMA_CARTAO);
+    contornoGrosso(24, 46, 272, 136, TEMA_AZUL);
+    centro("Adicione pelo celular:", 76, FONTE_TEXTO, TEMA_TEXTO);
+    centro("http://assistente.local", 106, FONTE_DESTAQUE, TEMA_AZUL);   // o "alias"
+    centro(outro.c_str(), 128, FONTE_PEQUENA, TEMA_TEXTO2);           // se o nome não abrir
+    centro("(na mesma rede Wi-Fi)", 146, FONTE_PEQUENA, TEMA_TEXTO2);
+    centro("toque para fechar", 172, FONTE_PEQUENA, TEMA_TEXTO2);
   }
 }
 
@@ -1638,7 +1641,7 @@ void setup() {
   conectarWifi();
   iniciarServidor();          // liga a página de tarefas
   iniciarAgenda();            // começa a buscar a agenda (se configurada)
-  iniciarDescanso();          // prepara a primeira foto do descanso de tela
+  if (USAR_DESCANSO) iniciarDescanso();   // prepara a primeira foto do descanso de tela
   iniciarVoz();               // começa a ouvir o "Hi ESP"
   mostrarMemoria("depois da voz");
 }
@@ -1820,7 +1823,7 @@ void loop() {
   atualizarPomodoro();        // o cronômetro anda em qualquer tela
   verificarToque();
   atenderVoz();               // executa comando de voz, se houver
-  atualizarDescanso();        // liga/desliga o descanso de tela e troca as fotos
+  if (USAR_DESCANSO) atualizarDescanso();   // liga/desliga o descanso de tela e troca as fotos
   uint32_t tToque = millis();
   atenderServidor();          // responde a página de tarefas no celular
   uint32_t tServidor = millis();

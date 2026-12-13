@@ -137,3 +137,22 @@ Essa opção foi criada para este projeto no arquivo
 - `segredos.h` e `agenda_google.gs` têm SENHAS e estão no `.gitignore` (não sobem).
 - No git ficam as versões sem senha: `segredos_exemplo.h.txt` e `agenda_google_exemplo.gs`.
 - Antes do primeiro push, confira com `git status` que esses dois arquivos NÃO aparecem.
+
+## Case 3D (v1, 13/12)
+- Projeto em `case/case_assistente.scad` (OpenSCAD, grátis). Medidas tiradas do modelo
+  oficial `ES3C28P_3D.step` (lcdwiki.com). Arquivos para imprimir em `case/stl/`.
+- 3 peças: **frente** (moldura + paredes), **tampa** (aperta a placa, segura a bateria
+  103450, grade do som, furinhos para BOOT/RST) e **suporte** (inclina 20°).
+- Furos: USB-C (parede direita), microSD (embaixo), chave liga/desliga tipo SS12D00
+  (parede esquerda). Fecha com 4 parafusos M2 x 6 nas paredes de cima e de baixo.
+- Placa: 86 x 50 mm; tela que acende 58 x 43,6 mm; peças atrás até 4,7 mm.
+- Bateria: conector 1,25 mm 2P, carregador TP4054 (~290 mA), tensão lida no **IO9**.
+  ⚠️ Conferir a polaridade do conector da bateria com multímetro antes de ligar!
+- Alto-falante medido: 40,4 x 28,2 x 9,95 mm. Fica à ESQUERDA (atrás da placa) com a
+  grade na tampa; a bateria fica à DIREITA. Os dois começam 4,2 mm atrás da placa (há
+  conectores de 3,4 mm ali). Case com ~25 mm de espessura.
+- Chave liga/desliga na parede de BAIXO (X=72). BOOT/RST: furinhos na tampa (clipe).
+
+## Descanso de tela (desligado em 13/12)
+- `#define USAR_DESCANSO false` no .ino. O código das fotos (descanso.h) continua lá:
+  é só trocar para `true` para voltar.
